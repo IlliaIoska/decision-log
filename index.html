@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Decision Log — Track Your Decisions & Outcomes</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #0c0e0a;
+    --surface: #131510;
+    --surface2: #1a1d16;
+    --border: rgba(255,255,255,0.07);
+    --ink: #e8ede4;
+    --ink2: #a0a898;
+    --ink3: #5a6255;
+    --lime: #a3e635;
+    --lime-dim: rgba(163,230,53,0.1);
+    --green: #4ade80;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --blue: #60a5fa;
+    --muted: #6b7280;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); font-family: 'DM Sans', sans-serif; color: var(--ink); min-height: 100vh; }
+  .app { max-width: 900px; margin: 0 auto; padding: 2rem 1rem 4rem; }
+
+  .header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 2rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border); }
+  .logo { font-family: 'Playfair Display', serif; font-size: 24px; font-weight: 500; }
+  .logo span { color: var(--lime); }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 10px; margin-bottom: 1.5rem; }
+  .stat-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: 10px; padding: 1rem; }
+  .stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink2); margin-bottom: 6px; }
+  .stat-value { font-family: 'Playfair Display', serif; font-size: 28px; font-weight: 500; line-height: 1; }
+  .stat-sub { font-size: 12px; color: var(--ink2); margin-top: 4px; }
+  .stat-card.accent { border-color: var(--lime); background: var(--lime-dim); }
+  .stat-card.accent .stat-value { color: var(--lime); }
+
+  .toolbar { display: flex; gap: 8px; margin-bottom: 1.25rem; flex-wrap: wrap; align-items: center; }
+  .filter-btn { padding: 5px 14px; border-radius: 20px; font-size: 12px; cursor: pointer; border: 0.5px solid var(--border); background: transparent; color: var(--ink2); font-family: 'DM Sans', sans-serif; transition: all 0.15s; }
+  .filter-btn.active { background: var(--lime); color: #000; border-color: var(--lime); font-weight: 500; }
+  .filter-btn:hover:not(.active) { border-color: var(--lime); color: var(--lime); }
+  .search-wrap { flex: 1; min-width: 160px; }
+  .search-wrap input { width: 100%; padding: 5px 12px; border-radius: 20px; border: 0.5px solid var(--border); background: var(--surface2); color: var(--ink); font-size: 13px; font-family: 'DM Sans', sans-serif; outline: none; }
+  .search-wrap input:focus { border-color: var(--lime); }
+  .search-wrap input::placeholder { color: var(--ink3); }
+
+  .decisions-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 1.5rem; }
+  .decision-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: 12px; padding: 1.1rem 1.25rem; cursor: pointer; transition: all 0.15s; position: relative; overflow: hidden; }
+  .decision-card:hover { border-color: rgba(255,255,255,0.15); }
+  .decision-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
+  .decision-card.outcome-good::before { background: var(--green); }
+  .decision-card.outcome-bad::before { background: var(--red); }
+  .decision-card.outcome-mixed::before { background: var(--amber); }
+  .decision-card.outcome-pending::before { background: var(--muted); }
+
+  .dc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 6px; }
+  .dc-title { font-size: 15px; font-weight: 500; flex: 1; line-height: 1.3; }
+  .dc-badges { display: flex; gap: 6px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+  .badge { font-size: 10px; padding: 2px 8px; border-radius: 20px; font-weight: 500; white-space: nowrap; }
+  .dc-reasoning { font-size: 13px; color: var(--ink2); line-height: 1.55; margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .dc-bottom { display: flex; justify-content: space-between; align-items: center; }
+  .dc-meta { font-size: 11px; color: var(--ink3); display: flex; gap: 12px; }
+  .dc-actions { display: flex; gap: 4px; opacity: 0; transition: opacity 0.15s; }
+  .decision-card:hover .dc-actions { opacity: 1; }
+  .icon-btn { width: 24px; height: 24px; border-radius: 6px; border: 0.5px solid var(--border); background: var(--surface2); color: var(--ink3); font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
+  .icon-btn:hover { border-color: var(--lime); color: var(--lime); }
+  .icon-btn.del:hover { border-color: var(--red); color: var(--red); }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+  .card { background: var(--surface); border: 0.5px solid var(--border); border-radius: 12px; padding: 1.25rem; }
+  .card-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink2); margin-bottom: 1rem; padding-bottom: 0.5rem; border-bottom: 0.5px solid var(--border); }
+
+  .outcome-bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .outcome-label { font-size: 13px; width: 60px; }
+  .outcome-track { flex: 1; height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+  .outcome-fill { height: 100%; border-radius: 3px; }
+  .outcome-count { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--ink2); width: 20px; text-align: right; }
+
+  .area-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .area-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .area-name { font-size: 13px; flex: 1; }
+  .area-track { flex: 2; height: 5px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+  .area-fill { height: 100%; border-radius: 3px; }
+  .area-count { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--ink2); min-width: 20px; text-align: right; }
+
+  .insight-box { background: var(--surface2); border: 0.5px solid var(--border); border-radius: 8px; padding: 0.85rem 1rem; margin-bottom: 8px; font-size: 13px; color: var(--ink2); line-height: 1.5; }
+  .insight-box strong { color: var(--ink); font-weight: 500; }
+
+  .btn { padding: 0.5rem 1rem; border-radius: 8px; font-size: 13px; cursor: pointer; font-family: 'DM Sans', sans-serif; transition: all 0.15s; border: 0.5px solid var(--border); background: var(--surface2); color: var(--ink2); }
+  .btn:hover { border-color: var(--lime); color: var(--lime); }
+  .btn-primary { background: var(--lime); color: #000; border-color: var(--lime); font-weight: 600; }
+  .btn-primary:hover { background: #8fcc20; color: #000; }
+  .btn-sm { padding: 0.3rem 0.7rem; font-size: 12px; }
+
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 1rem; }
+  .modal { background: var(--surface); border-radius: 14px; padding: 1.5rem; width: 100%; max-width: 520px; border: 1px solid var(--border); max-height: 90vh; overflow-y: auto; }
+  .modal-title { font-family: 'Playfair Display', serif; font-size: 20px; margin-bottom: 1.25rem; padding-bottom: 0.75rem; border-bottom: 0.5px solid var(--border); }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 1.25rem; padding-top: 1rem; border-top: 0.5px solid var(--border); }
+  .form-group { margin-bottom: 1rem; }
+  .form-label { font-size: 11px; color: var(--ink2); margin-bottom: 0.4rem; display: block; text-transform: uppercase; letter-spacing: 0.06em; }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  input[type=text], input[type=date], textarea, select { width: 100%; padding: 0.55rem 0.75rem; border: 0.5px solid var(--border); border-radius: 8px; font-size: 14px; font-family: 'DM Sans', sans-serif; background: var(--surface2); color: var(--ink); outline: none; transition: border-color 0.15s; resize: vertical; }
+  input[type=text]:focus, input[type=date]:focus, textarea:focus, select:focus { border-color: var(--lime); }
+  textarea { min-height: 80px; }
+
+  .view-section { margin-bottom: 1rem; }
+  .view-section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink3); margin-bottom: 4px; }
+  .view-section-body { font-size: 14px; color: var(--ink2); line-height: 1.65; }
+
+  .empty-state { text-align: center; padding: 3rem 1rem; color: var(--ink3); font-size: 13px; }
+  .hidden { display: none !important; }
+
+  @media (max-width: 600px) {
+    .stats-grid { grid-template-columns: repeat(3, 1fr); }
+    .grid-2 { grid-template-columns: 1fr; }
+    .form-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <div class="logo">Decision<span>Log</span></div>
+    <button class="btn btn-primary" onclick="openAdd()">+ Log decision</button>
+  </div>
+
+  <div class="stats-grid">
+    <div class="stat-card accent">
+      <div class="stat-label">Total logged</div>
+      <div class="stat-value" id="stat-total">0</div>
+      <div class="stat-sub">decisions</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Good outcomes</div>
+      <div class="stat-value" id="stat-good">0</div>
+      <div class="stat-sub">reviewed so far</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Hit rate</div>
+      <div class="stat-value" id="stat-rate">—</div>
+      <div class="stat-sub">good / reviewed</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Pending review</div>
+      <div class="stat-value" id="stat-pending">0</div>
+      <div class="stat-sub">awaiting outcome</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Areas</div>
+      <div class="stat-value" id="stat-areas">0</div>
+      <div class="stat-sub">life domains</div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="search-wrap">
+      <input type="text" id="search" placeholder="Search decisions..." oninput="render()" />
+    </div>
+    <button class="filter-btn active" onclick="setFilter('all', this)">All</button>
+    <button class="filter-btn" onclick="setFilter('pending', this)">Pending</button>
+    <button class="filter-btn" onclick="setFilter('good', this)">Good</button>
+    <button class="filter-btn" onclick="setFilter('mixed', this)">Mixed</button>
+    <button class="filter-btn" onclick="setFilter('bad', this)">Bad</button>
+  </div>
+
+  <div class="decisions-list" id="decisions-list"></div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">Outcome breakdown</div>
+      <div id="outcome-breakdown"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">By life area</div>
+      <div id="area-breakdown"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Patterns & insights</div>
+    <div id="insights"></div>
+  </div>
+</div>
+
+<!-- Add / Edit modal -->
+<div class="modal-backdrop hidden" id="modal-add">
+  <div class="modal">
+    <div class="modal-title" id="modal-add-title">Log a decision</div>
+    <div class="form-group">
+      <label class="form-label">Decision</label>
+      <input type="text" id="d-title" placeholder="What did you decide?" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Reasoning</label>
+      <textarea id="d-reasoning" placeholder="Why did you make this decision? What were the key factors?"></textarea>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Alternatives considered</label>
+      <textarea id="d-alternatives" placeholder="What other options did you consider?" rows="2" style="min-height:60px"></textarea>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Life area</label>
+        <input type="text" id="d-area" placeholder="e.g. Career, Health, Finance" list="area-list" />
+        <datalist id="area-list"></datalist>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Date</label>
+        <input type="date" id="d-date" />
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Confidence (1–10)</label>
+        <input type="number" id="d-confidence" min="1" max="10" placeholder="7" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Outcome (if known)</label>
+        <select id="d-outcome">
+          <option value="pending">Pending — not yet known</option>
+          <option value="good">Good — went well</option>
+          <option value="mixed">Mixed — some good, some bad</option>
+          <option value="bad">Bad — didn't go well</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group" id="outcome-notes-wrap">
+      <label class="form-label">Outcome notes</label>
+      <textarea id="d-outcome-notes" placeholder="What actually happened? What did you learn?" style="min-height:60px"></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModals()">Cancel</button>
+      <button class="btn btn-primary" id="save-btn" onclick="saveDecision()">Log decision</button>
+    </div>
+  </div>
+</div>
+
+<!-- View modal -->
+<div class="modal-backdrop hidden" id="modal-view">
+  <div class="modal">
+    <div class="modal-title" id="view-title"></div>
+    <div id="view-body"></div>
+    <div class="form-group" style="margin-top:1rem;">
+      <label class="form-label">Update outcome</label>
+      <select id="view-outcome" onchange="updateOutcome()"></select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Outcome notes</label>
+      <textarea id="view-outcome-notes" placeholder="What happened? What did you learn?" onchange="updateOutcomeNotes()" style="min-height:70px"></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModals()">Close</button>
+      <button class="btn" onclick="editDecision()">Edit</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const OUTCOMES = {
+  pending: { label: 'Pending',  color: '#6b7280' },
+  good:    { label: 'Good',     color: '#4ade80' },
+  mixed:   { label: 'Mixed',    color: '#fbbf24' },
+  bad:     { label: 'Bad',      color: '#f87171' },
+};
+const AREA_COLORS = ['#a3e635','#60a5fa','#f9a8d4','#fbbf24','#2dd4bf','#c084fc','#fb923c','#f87171'];
+
+let decisions = JSON.parse(localStorage.getItem('dl_decisions') || '[]');
+let filter = 'all';
+let editingId = null;
+let viewingId = null;
+
+if (!decisions.length) {
+  const ago = n => { const d = new Date(); d.setDate(d.getDate()-n); return d.toISOString().split('T')[0]; };
+  decisions = [
+    { id:1,  title:'Quit my job to focus on building AI products', reasoning:'The opportunity cost of staying is too high. I have savings for 6 months, a clear product idea, and the market is moving fast. Now is the right time.', alternatives:'Stay and work on side projects. Negotiate part-time. Find a remote role with more flexibility.', area:'Career', date:ago(45), confidence:7, outcome:'good', outcomeNotes:'Shipped 3 projects in 6 weeks. Got first paying user. No regrets.' },
+    { id:2,  title:'Switch to a high-protein, low-carb diet', reasoning:'Energy crashes after carb-heavy meals are affecting my afternoon work sessions. Experimenting for 30 days to measure impact on focus and energy.', alternatives:'Intermittent fasting. Just cutting sugar. Tracking macros without restriction.', area:'Health', date:ago(30), confidence:8, outcome:'good', outcomeNotes:'Afternoon energy dips almost eliminated. Maintained easily.' },
+    { id:3,  title:'Move to a new city for lower cost of living', reasoning:'Current rent takes 40% of income. Target city cuts that to 18%. More runway for building. Quality of life metrics similar.', alternatives:'Find a roommate. Move to suburbs. Negotiate salary increase.', area:'Finance', date:ago(20), confidence:6, outcome:'mixed', outcomeNotes:'Rent savings were real but underestimated social cost of leaving network.' },
+    { id:4,  title:'Stop checking social media before noon', reasoning:'Morning phone use is fragmenting deep work. First 3 hours are my peak cognitive window. Protecting them is high leverage.', alternatives:'Delete apps entirely. Use app blockers. Check only once daily.', area:'Productivity', date:ago(14), confidence:9, outcome:'good', outcomeNotes:'Morning output doubled. Sustainable habit now in week 3.' },
+    { id:5,  title:'Invest in a standing desk and ergonomic setup', reasoning:'6+ hours daily at a desk. Back pain starting to affect mood and focus. ROI calculation: $600 one-time vs ongoing productivity loss.', alternatives:'Pomodoro breaks every 30 min. Cheaper chair upgrade. Co-working space.', area:'Health', date:ago(10), confidence:8, outcome:'good', outcomeNotes:'Back pain gone after 2 weeks. Wish I did this sooner.' },
+    { id:6,  title:'Take on a freelance client while building products', reasoning:'Extra income extends runway by 2 months. Project is 10 hrs/week, manageable. Client is in target market so useful for research.', alternatives:'Keep burn rate as is. Raise prices on current client. Find part-time remote work.', area:'Finance', date:ago(7), confidence:6, outcome:'mixed', outcomeNotes:'Income was helpful but context switching cost more than expected.' },
+    { id:7,  title:'Start a daily 20-minute walk habit', reasoning:'Research strongly supports walking for cognitive function and mood. Low cost, compounds over time. Easy to stack with podcast learning.', alternatives:'Gym membership. Running. Cycling commute.', area:'Health', date:ago(5), confidence:9, outcome:'pending', outcomeNotes:'' },
+    { id:8,  title:'Use Claude as primary coding assistant', reasoning:'Early experiments show 3–4x speed increase on boilerplate and debugging. Significant leverage for solo building.', alternatives:'GitHub Copilot. Cursor. Pure manual.', area:'Productivity', date:ago(3), confidence:9, outcome:'pending', outcomeNotes:'' },
+    { id:9,  title:'Launch Propello on Product Hunt this month', reasoning:'Product is functional. Waiting for perfect is the enemy of feedback. PH launch creates external deadline and potential early users.', alternatives:'Soft launch to network first. Wait until PDF export is ready. Post on Reddit instead.', area:'Career', date:ago(1), confidence:7, outcome:'pending', outcomeNotes:'' },
+  ];
+  localStorage.setItem('dl_decisions', JSON.stringify(decisions));
+}
+
+function save() { localStorage.setItem('dl_decisions', JSON.stringify(decisions)); }
+function today() { return new Date().toISOString().split('T')[0]; }
+
+function getAreaColor(area) {
+  const areas = [...new Set(decisions.map(d => d.area))];
+  return AREA_COLORS[areas.indexOf(area) % AREA_COLORS.length];
+}
+
+function setFilter(f, el) {
+  filter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  render();
+}
+
+function openAdd() {
+  editingId = null;
+  document.getElementById('modal-add-title').textContent = 'Log a decision';
+  document.getElementById('save-btn').textContent = 'Log decision';
+  ['d-title','d-reasoning','d-alternatives','d-area','d-outcome-notes'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('d-date').value = today();
+  document.getElementById('d-confidence').value = '';
+  document.getElementById('d-outcome').value = 'pending';
+  updateAreaList();
+  document.getElementById('modal-add').classList.remove('hidden');
+}
+
+function editDecision() {
+  closeModals();
+  const d = decisions.find(x => x.id === viewingId);
+  if (!d) return;
+  editingId = d.id;
+  document.getElementById('modal-add-title').textContent = 'Edit decision';
+  document.getElementById('save-btn').textContent = 'Update';
+  document.getElementById('d-title').value = d.title;
+  document.getElementById('d-reasoning').value = d.reasoning;
+  document.getElementById('d-alternatives').value = d.alternatives || '';
+  document.getElementById('d-area').value = d.area;
+  document.getElementById('d-date').value = d.date;
+  document.getElementById('d-confidence').value = d.confidence || '';
+  document.getElementById('d-outcome').value = d.outcome;
+  document.getElementById('d-outcome-notes').value = d.outcomeNotes || '';
+  updateAreaList();
+  document.getElementById('modal-add').classList.remove('hidden');
+}
+
+function openView(id) {
+  const d = decisions.find(x => x.id === id);
+  if (!d) return;
+  viewingId = id;
+  document.getElementById('view-title').textContent = d.title;
+
+  const areaColor = getAreaColor(d.area);
+  document.getElementById('view-body').innerHTML = `
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:1rem;">
+      <span class="badge" style="background:${areaColor}22;color:${areaColor}">${d.area}</span>
+      <span class="badge" style="background:${OUTCOMES[d.outcome].color}22;color:${OUTCOMES[d.outcome].color}">● ${OUTCOMES[d.outcome].label}</span>
+      ${d.confidence ? `<span class="badge" style="background:var(--surface2);color:var(--ink2)">Confidence: ${d.confidence}/10</span>` : ''}
+      <span class="badge" style="background:var(--surface2);color:var(--ink3)">${d.date}</span>
+    </div>
+    ${d.reasoning ? `<div class="view-section"><div class="view-section-title">Reasoning</div><div class="view-section-body">${d.reasoning}</div></div>` : ''}
+    ${d.alternatives ? `<div class="view-section"><div class="view-section-title">Alternatives considered</div><div class="view-section-body">${d.alternatives}</div></div>` : ''}`;
+
+  const sel = document.getElementById('view-outcome');
+  sel.innerHTML = Object.entries(OUTCOMES).map(([k,v]) =>
+    `<option value="${k}" ${k === d.outcome ? 'selected':''}>${v.label}</option>`).join('');
+  document.getElementById('view-outcome-notes').value = d.outcomeNotes || '';
+  document.getElementById('modal-view').classList.remove('hidden');
+}
+
+function updateOutcome() {
+  const d = decisions.find(x => x.id === viewingId);
+  if (!d) return;
+  d.outcome = document.getElementById('view-outcome').value;
+  save(); render();
+}
+
+function updateOutcomeNotes() {
+  const d = decisions.find(x => x.id === viewingId);
+  if (!d) return;
+  d.outcomeNotes = document.getElementById('view-outcome-notes').value;
+  save();
+}
+
+function deleteDecision(id, e) {
+  e.stopPropagation();
+  decisions = decisions.filter(x => x.id !== id);
+  save(); render();
+}
+
+function closeModals() {
+  document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.add('hidden'));
+}
+
+function updateAreaList() {
+  const areas = [...new Set(decisions.map(d => d.area))];
+  document.getElementById('area-list').innerHTML = areas.map(a => `<option value="${a}">`).join('');
+}
+
+function saveDecision() {
+  const title = document.getElementById('d-title').value.trim();
+  if (!title) return;
+  const data = {
+    title,
+    reasoning:    document.getElementById('d-reasoning').value.trim(),
+    alternatives: document.getElementById('d-alternatives').value.trim(),
+    area:         document.getElementById('d-area').value.trim() || 'General',
+    date:         document.getElementById('d-date').value || today(),
+    confidence:   parseInt(document.getElementById('d-confidence').value) || null,
+    outcome:      document.getElementById('d-outcome').value,
+    outcomeNotes: document.getElementById('d-outcome-notes').value.trim(),
+  };
+  if (editingId) {
+    Object.assign(decisions.find(x => x.id === editingId), data);
+  } else {
+    decisions.unshift({ id: Date.now(), ...data });
+  }
+  save(); closeModals(); render();
+}
+
+function render() {
+  const query = document.getElementById('search').value.toLowerCase();
+  const filtered = decisions.filter(d => {
+    const matchFilter = filter === 'all' || d.outcome === filter;
+    const matchSearch = !query || d.title.toLowerCase().includes(query) || d.reasoning.toLowerCase().includes(query) || d.area.toLowerCase().includes(query);
+    return matchFilter && matchSearch;
+  });
+
+  // Stats
+  const reviewed = decisions.filter(d => d.outcome !== 'pending');
+  const good = decisions.filter(d => d.outcome === 'good');
+  const hitRate = reviewed.length ? Math.round((good.length / reviewed.length) * 100) : null;
+  document.getElementById('stat-total').textContent = decisions.length;
+  document.getElementById('stat-good').textContent = good.length;
+  document.getElementById('stat-rate').textContent = hitRate !== null ? hitRate + '%' : '—';
+  document.getElementById('stat-rate').style.color = hitRate !== null ? (hitRate >= 70 ? 'var(--green)' : hitRate >= 40 ? 'var(--amber)' : 'var(--red)') : 'var(--ink)';
+  document.getElementById('stat-pending').textContent = decisions.filter(d => d.outcome === 'pending').length;
+  document.getElementById('stat-areas').textContent = new Set(decisions.map(d => d.area)).size;
+
+  // List
+  document.getElementById('decisions-list').innerHTML = filtered.length
+    ? filtered.map(d => {
+        const areaColor = getAreaColor(d.area);
+        const o = OUTCOMES[d.outcome];
+        return `<div class="decision-card outcome-${d.outcome}" onclick="openView(${d.id})">
+          <div class="dc-top">
+            <div class="dc-title">${d.title}</div>
+            <div class="dc-badges">
+              <span class="badge" style="background:${areaColor}22;color:${areaColor}">${d.area}</span>
+              <span class="badge" style="background:${o.color}22;color:${o.color}">● ${o.label}</span>
+              ${d.confidence ? `<span class="badge" style="background:var(--surface2);color:var(--ink2)">${d.confidence}/10</span>` : ''}
+            </div>
+          </div>
+          ${d.reasoning ? `<div class="dc-reasoning">${d.reasoning}</div>` : ''}
+          <div class="dc-bottom">
+            <div class="dc-meta">
+              <span>${d.date}</span>
+              ${d.outcomeNotes ? `<span>Has review notes</span>` : ''}
+            </div>
+            <div class="dc-actions">
+              <button class="icon-btn del" onclick="deleteDecision(${d.id}, event)" title="Delete">✕</button>
+            </div>
+          </div>
+        </div>`;
+      }).join('')
+    : '<div class="empty-state">No decisions found.</div>';
+
+  // Outcome breakdown
+  const maxO = Math.max(...Object.keys(OUTCOMES).map(k => decisions.filter(d => d.outcome === k).length), 1);
+  document.getElementById('outcome-breakdown').innerHTML = Object.entries(OUTCOMES).map(([k,v]) => {
+    const count = decisions.filter(d => d.outcome === k).length;
+    return `<div class="outcome-bar-row">
+      <div class="outcome-label" style="color:${v.color}">${v.label}</div>
+      <div class="outcome-track"><div class="outcome-fill" style="width:${Math.round((count/maxO)*100)}%;background:${v.color}"></div></div>
+      <div class="outcome-count">${count}</div>
+    </div>`;
+  }).join('');
+
+  // Area breakdown
+  const areas = [...new Set(decisions.map(d => d.area))];
+  const maxA = Math.max(...areas.map(a => decisions.filter(d => d.area === a).length), 1);
+  document.getElementById('area-breakdown').innerHTML = areas.map(area => {
+    const count = decisions.filter(d => d.area === area).length;
+    const color = getAreaColor(area);
+    return `<div class="area-row">
+      <div class="area-dot" style="background:${color}"></div>
+      <div class="area-name">${area}</div>
+      <div class="area-track"><div class="area-fill" style="width:${Math.round((count/maxA)*100)}%;background:${color}"></div></div>
+      <div class="area-count">${count}</div>
+    </div>`;
+  }).join('');
+
+  // Insights
+  const insightsList = [];
+  if (hitRate !== null) insightsList.push(`Your decision hit rate is <strong>${hitRate}%</strong> — ${hitRate >= 70 ? 'strong track record' : hitRate >= 40 ? 'room to improve' : 'worth reviewing your reasoning process'}.`);
+  const topArea = areas.sort((a,b) => decisions.filter(d=>d.area===b).length - decisions.filter(d=>d.area===a).length)[0];
+  if (topArea) insightsList.push(`Most decisions logged in <strong>${topArea}</strong> — that's where your focus currently sits.`);
+  const highConf = decisions.filter(d => d.confidence >= 8 && d.outcome === 'bad');
+  if (highConf.length) insightsList.push(`<strong>${highConf.length} high-confidence decision${highConf.length > 1 ? 's' : ''}</strong> turned out bad — worth reviewing what you missed.`);
+  const pending = decisions.filter(d => d.outcome === 'pending');
+  if (pending.length) insightsList.push(`<strong>${pending.length} decision${pending.length > 1 ? 's' : ''}</strong> still pending outcome — revisit these and log what happened.`);
+
+  document.getElementById('insights').innerHTML = insightsList.length
+    ? insightsList.map(i => `<div class="insight-box">${i}</div>`).join('')
+    : '<div class="empty-state">Log more decisions to surface patterns.</div>';
+}
+
+document.querySelectorAll('.modal-backdrop').forEach(m => {
+  m.addEventListener('click', e => { if (e.target === m) closeModals(); });
+});
+
+render();
+</script>
+</body>
+</html>
